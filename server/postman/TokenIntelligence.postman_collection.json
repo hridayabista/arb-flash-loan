@@ -1,0 +1,142 @@
+{
+  "info": {
+    "name": "ArbFlash – Token Intelligence (No.1)",
+    "_postman_id": "c8c3c417-16d2-4ac6-9a8f-tnk-0001",
+    "description": "Covers autodiscovery, manual add, pricing (Chainlink + DEX VWAP), hygiene.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Ping / Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "Tokens → Autodiscovery (Aave + Balancer + Top DEX)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/tokens/auto/discover",
+          "host": ["{{baseUrl}}"],
+          "path": ["tokens", "auto", "discover"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"aave\": true,\n  \"balancer\": true,\n  \"dex\": true,\n  \"minLiqUsd\": 10000,\n  \"limitPerSource\": 50\n}"
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Tokens → List (enabled only)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/tokens?enabled=true",
+          "host": ["{{baseUrl}}"],
+          "path": ["tokens"],
+          "query": [{ "key": "enabled", "value": "true" }]
+        }
+      }
+    },
+    {
+      "name": "Tokens → Manual add (USDC on Arbitrum)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/tokens",
+          "host": ["{{baseUrl}}"],
+          "path": ["tokens"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"address\": \"0xaf88d065e77c8cC2239327C5EDb3A432268e5831\",\n  \"chainId\": 42161,\n  \"tags\": [\"stable\", \"bluechip\"],\n  \"overrides\": {\n    \"symbol\": \"USDC\",\n    \"name\": \"USD Coin\",\n    \"decimals\": 6\n  }\n}"
+        }
+      }
+    },
+    {
+      "name": "Token → Inspect by address",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/tokens/0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+          "host": ["{{baseUrl}}"],
+          "path": ["tokens", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"]
+        }
+      }
+    },
+    {
+      "name": "Token → Chainlink price (if exists) with VWAP fallback",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/tokens/0xaf88d065e77c8cC2239327C5EDb3A432268e5831/price",
+          "host": ["{{baseUrl}}"],
+          "path": [
+            "tokens",
+            "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+            "price"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Token → Liquidity snapshot (Aave/Balancer/DEX)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/tokens/0xaf88d065e77c8cC2239327C5EDb3A432268e5831/liquidity",
+          "host": ["{{baseUrl}}"],
+          "path": [
+            "tokens",
+            "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+            "liquidity"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Token → Hygiene: pause / allow / block",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{baseUrl}}/tokens/0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+          "host": ["{{baseUrl}}"],
+          "path": ["tokens", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paused\": false,\n  \"allowListed\": true,\n  \"blockListed\": false,\n  \"minLiquidityUsd\": 10000\n}"
+        }
+      }
+    },
+    {
+      "name": "Token → Price snapshots (last 50)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/tokens/0xaf88d065e77c8cC2239327C5EDb3A432268e5831/price/snapshots?limit=50",
+          "host": ["{{baseUrl}}"],
+          "path": [
+            "tokens",
+            "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+            "price",
+            "snapshots"
+          ],
+          "query": [{ "key": "limit", "value": "50" }]
+        }
+      }
+    }
+  ],
+  "variable": [{ "key": "baseUrl", "value": "http://localhost:4000" }]
+}

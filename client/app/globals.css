@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* ---- Glass tokens ---- */
+:root {
+  --glass-bg: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-ring: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+
+html,
+body,
+#__next {
+  height: 100%;
+}
+
+body {
+  color: #fff;
+  background-color: #0a0a0a;
+  background-image: radial-gradient(
+      60rem 40rem at -10% -10%,
+      rgba(130, 87, 229, 0.25),
+      transparent 60%
+    ),
+    radial-gradient(
+      70rem 50rem at 110% 0%,
+      rgba(14, 165, 233, 0.2),
+      transparent 60%
+    ),
+    radial-gradient(
+      60rem 40rem at 50% 100%,
+      rgba(236, 72, 153, 0.2),
+      transparent 60%
+    );
+  background-attachment: fixed;
+}
+
+/* Glass util */
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--glass-shadow);
+  border: 1px solid var(--glass-border);
+}
+
+/* nicer scrollbars (dark) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+*::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}

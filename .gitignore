@@ -1,0 +1,33 @@
+# -------------------------------------------------------------------
+# 1. PROJECT SPECIFIC EXCLUSIONS (The folders you DON'T want to push)
+# -------------------------------------------------------------------
+blockchain/
+
+# -------------------------------------------------------------------
+# 2. DEPENDENCY & BUILD EXCLUSIONS (Standard for Node/JS/Next.js)
+# -------------------------------------------------------------------
+node_modules/
+
+# Next.js build and cache output
+.next/
+
+# Node.js/TypeScript build output
+dist/
+build/
+tmp/
+
+# -------------------------------------------------------------------
+# 3. SENSITIVE AND LOCAL FILES
+# -------------------------------------------------------------------
+.env
+*.local
+client/.env.local
+server/.env
+*.log
+
+# IDE and OS files
+.DS_Store
+.vscode/
+
+# Qodo files (as seen in your structure)
+.qodo/

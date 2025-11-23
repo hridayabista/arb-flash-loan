@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Opportunity" ADD COLUMN     "riskLevel" TEXT NOT NULL DEFAULT 'medium',
+ADD COLUMN     "riskPct" DOUBLE PRECISION NOT NULL DEFAULT 50;

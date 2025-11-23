@@ -1,0 +1,52 @@
+{
+  "UNISWAP_V3_FACTORY": {
+    "label": "uniswap_v3_factory",
+    "address": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+    "expectedCodeHash": null,
+    "expectedOwner": null,
+    "shouldBeUnpaused": true
+  },
+  "UNISWAP_V3_QUOTER": {
+    "label": "uniswap_v3_quoter",
+    "address": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e",
+    "expectedCodeHash": null,
+    "expectedOwner": null,
+    "shouldBeUnpaused": true
+  },
+  "CAMELOT_V2_ROUTER": {
+    "label": "camelot_v2_router",
+    "address": "0xc873fEcbd354f5A56E00E710B90EF4201db2448d",
+    "expectedCodeHash": null,
+    "expectedOwner": null,
+    "shouldBeUnpaused": true
+  },
+  "CAMELOT_V2_FACTORY": {
+    "label": "camelot_v2_factory",
+    "address": "0x6EcCab422D763aC031210895C81787E87B43A652",
+    "expectedCodeHash": null,
+    "expectedOwner": null,
+    "shouldBeUnpaused": true
+  },
+  "AAVE_V3_POOL": {
+    "label": "aave_v3_pool",
+    "address": "0x794a61358D6845594F94dc1DB02A252b5b4814aD",
+    "expectedCodeHash": null,
+    "expectedOwner": null,
+    "shouldBeUnpaused": true
+  },
+  "BALANCER_VAULT": {
+    "label": "balancer_vault",
+    "address": "0xBA12222222228d8Ba445958a75a0704d566BF2C8",
+    "expectedCodeHash": null,
+    "expectedOwner": null,
+    "shouldBeUnpaused": true
+  },
+  "FLASH_EXEC": {
+    "label": "flash_exec",
+    "address": "",
+    "expectedCodeHash": null,
+    "expectedOwner": null,
+    "shouldBeUnpaused": true,
+    "altOwnerFn": "owner"
+  }
+}

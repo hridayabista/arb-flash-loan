@@ -1,0 +1,458 @@
+// ========= Prisma boilerplate =========
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ========= Enums =========
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ExecStatus {
+  PENDING // created but not yet sent
+  SIMULATING // callStatic / eth_call preflight
+  SENT // submitted to relay or mempool
+  CONFIRMED // on-chain success
+  REVERTED // mined but reverted
+  FAILED // failed pre-broadcast or by RPC
+  DROPPED // dropped from mempool / replaced
+}
+
+enum Lender {
+  BAL
+  AAVE
+}
+
+enum PriceSource {
+  CHAINLINK
+  ROUTER_MID
+  MANUAL
+}
+
+enum RelayKind {
+  PRIVATE
+  PUBLIC
+}
+
+enum TokenListKind {
+  ALLOW
+  BLOCK
+}
+
+// ========= Chains & addresses =========
+// Optional: useful if you deploy to multiple chains (Arbitrum main/test)
+model Chain {
+  id            Int      @id // chainId (e.g., 42161)
+  name          String
+  rpcUrl        String
+  // Infra/routers
+  aavePool      String
+  balancerVault String
+  uniV3Router   String
+  camelotV2     String
+  weth          String
+  usdc          String
+  flashExecArb  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ========= Core catalog =========
+
+/// Dynamic token registry (used by scanner + analytics)
+model Token {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  chainId  Int
+  address  String  @unique
+  name     String
+  symbol   String
+  decimals Int
+  enabled  Boolean @default(true)
+
+  // optional metadata (nice-to-have)
+  coingeckoId String? @db.VarChar(128)
+
+  // hygiene already present
+  paused          Boolean  @default(false)
+  minLiquidityUsd Decimal? @db.Decimal(38, 18)
+  notes           String?
+
+  // NEW: user policy (per-token overrides)
+  minProfitUsdOverride    Decimal?          @db.Decimal(38, 18) // when set, overrides Setting.minProfitUsd
+  allowedRisksCsvOverride String? // e.g. "LOW,MEDIUM" (when set, overrides Setting.allowedRisksCsv)
+  autoExecEligible        Boolean           @default(true) // switch to exclude token from auto-exec
+  TokenTag                TokenTag[]
+  TokenList               TokenList[]
+  PriceSnapshot           PriceSnapshot[]
+  BalanceSnapshot         BalanceSnapshot[]
+
+  @@index([chainId, enabled])
+  @@index([symbol])
+}
+
+/// Token freeform tags (for search/filters)
+model TokenTag {
+  id      String @id @default(cuid())
+  tokenId String
+  token   Token  @relation(fields: [tokenId], references: [id])
+  tag     String
+
+  @@unique([tokenId, tag])
+  @@index([tag])
+}
+
+/// Token allow/block list membership
+model TokenList {
+  id      String        @id @default(cuid())
+  tokenId String
+  token   Token         @relation(fields: [tokenId], references: [id])
+  kind    TokenListKind
+  reason  String?
+
+  @@unique([tokenId, kind])
+  @@index([kind])
+}
+
+/// DEX pool catalog (for liquidity depth/age/fee tiers)
+// NOTE: We intentionally store token addresses as strings (token0/token1) to avoid
+// cross-chain multi-key relation complexity. Do NOT add a relation back to Token.
+model Pool {
+  id        String   @id @default(cuid())
+  chainId   Int
+  dex       String // "UNIV3" | "CAMELOTV2" | "BAL-V3" (free text, keep simple)
+  address   String
+  token0    String
+  token1    String
+  fee       Int? // UniV3 fee tier bps if applicable
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  liquidityUsd Decimal?       @db.Decimal(38, 18)
+  isActive     Boolean        @default(true)
+  meta         Json?
+  PoolSnapshot PoolSnapshot[]
+
+  @@unique([chainId, address])
+  @@index([chainId, dex])
+  @@index([token0, token1])
+}
+
+/// Pool liquidity snapshots (depth & observations)
+model PoolSnapshot {
+  id     String   @id @default(cuid())
+  poolId String
+  pool   Pool     @relation(fields: [poolId], references: [id])
+  at     DateTime @default(now())
+
+  reserve0Wei  BigInt?
+  reserve1Wei  BigInt?
+  liquidityUsd Decimal? @db.Decimal(38, 18)
+  price0in1    Decimal? @db.Decimal(38, 18)
+  price1in0    Decimal? @db.Decimal(38, 18)
+  meta         Json?
+
+  @@index([poolId, at])
+}
+
+/// Price snapshots per token (USD)
+model PriceSnapshot {
+  id       String      @id @default(cuid())
+  tokenId  String
+  token    Token       @relation(fields: [tokenId], references: [id])
+  priceUsd Decimal     @db.Decimal(38, 18)
+  source   PriceSource
+  at       DateTime    @default(now())
+
+  confidence Decimal? @db.Decimal(5, 4)
+
+  @@index([tokenId, at])
+  @@index([source, at])
+}
+
+/// Global runtime settings
+model Setting {
+  id        String   @id @default(cuid())
+  updatedAt DateTime @updatedAt
+
+  chainId Int
+
+  paused            Boolean @default(false)
+  lender            Lender  @default(BAL)
+  // risk policy & bot policy
+  allowedRisksCsv   String  @default("LOW,MEDIUM") // UI checkboxes
+  minProfitUsd      Decimal @default(2.0) @db.Decimal(38, 18)
+  sweepThresholdUsd Decimal @default(20.0) @db.Decimal(38, 18)
+
+  // slippage bps ladder (and clamps)
+  slippageLowBps     Int @default(15)
+  slippageMedBps     Int @default(40)
+  slippageHighBps    Int @default(80)
+  slippageMaxLowBps  Int @default(30)
+  slippageMaxMedBps  Int @default(70)
+  slippageMaxHighBps Int @default(120)
+
+  // quote & deadline
+  quoteTtlMs   Int @default(1500)
+  deadlineSecs Int @default(45)
+
+  // gas & relays
+  maxGasGwei  Int     @default(0) // 0 = no clamp
+  privateTx   Boolean @default(true)
+  backrunOnly Boolean @default(false)
+
+  // health/circuit-breakers
+  maxPendingSecs Int   @default(45)
+  maxConsecFails Int   @default(3)
+  circuitConfig  Json? // extra thresholds (oracle divergence, reserve delta, etc.)
+
+  // treasury / rebalancer
+  minEthBufferWei      BigInt  @default(5000000000000000) // 0.005 ETH
+  targetEthBufferWei   BigInt  @default(15000000000000000) // 0.015 ETH
+  skimOnWinUsd         Decimal @default(20.0) @db.Decimal(38, 18)
+  rebalanceIntervalSec Int     @default(3600)
+  maxSwapSlippageBps   Int     @default(20)
+
+  // misc
+  extras Json?
+
+  @@index([chainId])
+}
+
+// ========= Scanned opportunities =========
+
+model Opportunity {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  chainId Int
+  lender  Lender
+  source  String // e.g. "scan:v1"
+
+  // dedupe key bits
+  routeHash   String
+  blockNumber Int
+
+  // route (exactly mirrors contract’s ArbitrageRoute)
+  tokenA         String // base / borrowed token (address)
+  tokenB         String
+  feeAB          Int // UniV3 fee tier for A->B (if used)
+  feeBA          Int // UniV3 fee tier for B->A (0 if Camelot second hop)
+  useV2Second    Boolean
+  amountInWei    BigInt
+  outFirstMinWei BigInt
+  outFinalMinWei BigInt
+  deadline       BigInt
+
+  // quotes/fees (wei)
+  expectedOutWei BigInt
+  flashFeeWei    BigInt
+  gasCostWei     BigInt
+  l1DataFeeWei   BigInt
+  netProfitWei   BigInt
+
+  // valuation
+  netProfitUsd Decimal @db.Decimal(38, 18)
+
+  // risk & diagnostics
+  riskScore           Int       @default(50) // 0..100 (lower = safer)
+  riskLevel           RiskLevel @default(MEDIUM)
+  oracleDivergenceBps Int? // chainlink vs mid-price
+  priceImpactBps      Int?
+  mempoolGasPctl      Int? // 0..100
+  sandwichRiskScore   Int?
+  isProfitable        Boolean   @default(false)
+  reason              String?
+  meta                Json?
+
+  Execution Execution[]
+
+  @@unique([routeHash, blockNumber])
+  @@index([chainId, lender, riskLevel, isProfitable, createdAt])
+  @@index([tokenA, tokenB, feeAB, useV2Second])
+  @@index([netProfitUsd])
+}
+
+// ========= Executions (manual & auto) =========
+
+model Execution {
+  id         String    @id @default(cuid())
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  status ExecStatus @default(PENDING)
+  lender Lender
+
+  // tx info
+  txHash        String?    @unique
+  blockNumber   Int?
+  gasUsed       BigInt?
+  gasPriceWei   BigInt?
+  relayKind     RelayKind?
+  relayEndpoint String?
+  nonce         BigInt?
+
+  // Lane fallback + latency (NEW)
+  fallbackReason String? // e.g., "no-private-rpc", "relay_reject", "quota_exceeded"
+  fillLatencyMs  Int? // submit->confirm latency
+
+  // calldata privacy
+  calldataHash String? // store only hash, not raw calldata
+  routeJson    Json? // sanitized, mirrors ArbitrageRoute (no secrets)
+
+  // economics
+  repayWei        BigInt?
+  pnlWei          BigInt?
+  pnlUsd          Decimal? @db.Decimal(38, 18)
+  base            String? // base token address (tokenA)
+  profitToken     String?
+  profitAmountWei BigInt?
+
+  // audit
+  message        String?
+  errorCode      String?
+  errorMeta      Json?
+  ExecutionEvent ExecutionEvent[]
+
+  @@index([status, createdAt])
+  @@index([blockNumber])
+  @@index([relayKind, createdAt])
+  @@index([fallbackReason, createdAt])
+}
+
+/// Fine-grained execution telemetry for UI (SSE / progress)
+model ExecutionEvent {
+  id String   @id @default(cuid())
+  at DateTime @default(now())
+
+  executionId String
+  execution   Execution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  kind     String // "BUILD","SIMULATE","SEND","CONFIRM","REVERT","SWEEP"...
+  progress Int // 0..100
+  message  String
+  txHash   String?
+
+  @@index([executionId, at])
+}
+
+// ========= Treasury ops =========
+
+model TreasuryAction {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  chainId      Int
+  action       String // "skim" | "topup" | "consolidate" | "swap"
+  tokenIn      String?
+  tokenOut     String?
+  amountInWei  BigInt?
+  amountOutWei BigInt?
+  txHash       String?
+  note         String?
+
+  meta Json?
+
+  @@index([chainId, createdAt, action])
+}
+
+// ========= Optional: balance snapshots for analytics =========
+
+model BalanceSnapshot {
+  id String   @id @default(cuid())
+  at DateTime @default(now())
+
+  chainId   Int
+  wallet    String // EOA or contract
+  token     String // token address (ETH/WETH => WETH address)
+  amountWei BigInt
+  usdValue  Decimal @db.Decimal(38, 18)
+  Token     Token?  @relation(fields: [tokenId], references: [id])
+  tokenId   String?
+
+  @@index([wallet, at])
+  @@index([token, at])
+  @@index([chainId, at])
+}
+
+// ========= Wallet registry (for treasury, ops, multi-signer later) =========
+
+model Wallet {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  label     String?
+  chainId   Int
+  address   String   @unique
+  role      String // "TREASURY" | "EXECUTOR" | "AUX"...
+
+  meta Json?
+
+  @@index([chainId, role])
+}
+
+// ========= Allowance audit (for router spenders hygiene) =========
+
+model Allowance {
+  id        String   @id @default(cuid())
+  at        DateTime @default(now())
+  chainId   Int
+  owner     String // our wallet
+  token     String
+  spender   String
+  allowance BigInt
+
+  @@index([chainId, owner, token, spender, at])
+}
+
+model PoolStat {
+  id          String   @id @default(cuid())
+  chainId     Int
+  pool        String // pool contract address
+  token0      String
+  token1      String
+  feeTier     Int?
+  dex         String // "UNIV3" | "CAMELOT_V2"
+  blockNumber Int
+  createdAt   DateTime @default(now())
+
+  liquidity    Decimal
+  sqrtPriceX96 String // store raw
+  tvlUsd       Decimal?
+
+  @@index([chainId, pool, blockNumber])
+}
+
+model RiskConfig {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  active    Boolean  @default(true)
+  weights   Json
+}
+
+model BreakerState {
+  chainId         Int       @id
+  failCount       Int       @default(0)
+  pausedByBreaker Boolean   @default(false)
+  lastAckAt       DateTime?
+}
+
+model GasSample {
+  id         String   @id @default(cuid())
+  at         DateTime @default(now())
+  lane       String
+  gasWei     BigInt
+  baseFeeWei BigInt?
+}
